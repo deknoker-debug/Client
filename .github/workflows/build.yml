@@ -13,6 +13,7 @@ permissions:
 
 jobs:
   build:
+    name: Build Client
     runs-on: ubuntu-latest
 
     steps:
@@ -28,22 +29,38 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Check Gradle files
+      - name: Extract source archive
         run: |
-          ls -la
-          test -f gradlew
-          test -f gradle/wrapper/gradle-wrapper.jar
-          chmod +x gradlew
+          sudo apt-get update
+          sudo apt-get install -y unzip
+          unzip -q Sources.zip -d extracted
 
-      - name: Build
-        run: ./gradlew clean build --no-daemon --stacktrace
+      - name: Find Gradle project
+        run: |
+          WRAPPER=$(find extracted -type f -name gradlew -print -quit)
+
+          if [ -z "$WRAPPER" ]; then
+            echo "ERROR: gradlew not found in Sources.zip"
+            find extracted -maxdepth 4 -type f | head -100
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$WRAPPER")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          chmod +x "$WRAPPER"
+          echo "Project directory: $PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
+
+      - name: Build Client
+        run: |
+          cd "$PROJECT_DIR"
+          ./gradlew --no-daemon clean build --stacktrace
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
           name: Client-Build
-          path: |
-            build/libs/*.jar
-            !build/libs/*-sources.jar
+          path: extracted/**/build/libs/*.jar
           if-no-files-found: error
           retention-days: 14
